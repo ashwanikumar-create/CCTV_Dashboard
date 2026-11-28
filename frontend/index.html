@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hikvision NVR — Daily Morning Admin Console</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .header h1 { margin: 0; font-size: 22px; }
+    .subtitle { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    select, input[type="text"], textarea { background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-family: inherit; }
+    button { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; transition: 0.15s; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary { background: #334155; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-success { background: #059669; }
+    .btn-success:hover { background: #047857; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    /* Clickable KPI Cards */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px 16px; cursor: pointer; transition: 0.15s; text-align: left; }
+    .kpi-card:hover { border-color: #60a5fa; transform: translateY(-2px); }
+    .kpi-card.active-filter { border: 2px solid #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
+    .kpi-label { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 26px; font-weight: 700; margin-top: 6px; }
+    .kpi-hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+
+    /* 5-NVR Switcher Tabs */
+    .nvr-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .nvr-tab { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .nvr-tab:hover { border-color: #60a5fa; }
+    .nvr-tab.active { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .dot-ok { background: #34d399; }
+    .dot-warn { background: #fbbf24; }
+    .dot-err { background: #f87171; }
+
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: #1e293b; padding: 12px 16px; border-radius: 10px; border: 1px solid #334155; margin-bottom: 18px; }
+    .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .filter-pill { background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 6px 12px; border-radius: 999px; font-size: 12px; cursor: pointer; font-weight: 600; }
+    .filter-pill:hover { border-color: #60a5fa; }
+    .filter-pill.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+    /* Compact Alert Banner */
+    .alert-banner {
+      background: #7f1d1d; border: 1px solid #ef4444; color: #fecaca;
+      padding: 12px 16px; border-radius: 8px; margin-bottom: 18px;
+      display: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+
+    .nvr-card { background: #1e293b; border-radius: 10px; padding: 18px; margin-bottom: 20px; border: 1px solid #334155; }
+    .nvr-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .nvr-header h2 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+    .section-title { font-size: 14px; font-weight: 700; color: #e2e8f0; margin: 18px 0 8px 0; display: flex; align-items: center; gap: 8px; }
+
+    /* Clickable Badges & Gap Buttons */
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; border: none; }
+    .badge-btn { cursor: pointer; transition: 0.15s; }
+    .badge-btn:hover { filter: brightness(1.2); transform: scale(1.04); }
+    .up { background: #064e3b; color: #34d399; }
+    .down { background: #7f1d1d; color: #f87171; }
+    .warn { background: #78350f; color: #fbbf24; }
+    .motion { background: #312e81; color: #a5b4fc; }
+
+    .gap-btn {
+      display: inline-block; text-align: left; background: rgba(127, 29, 29, 0.35);
+      border: 1px solid #991b1b; color: #fca5a5; padding: 5px 10px; border-radius: 6px;
+      font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    .gap-btn:hover { background: rgba(185, 28, 28, 0.55); border-color: #f87171; color: #fff; }
+    .cam-sub { font-size: 11px; color: #94a3b8; }
+    .ip-link { color: #60a5fa; text-decoration: none; }
+    .ip-link:hover { text-decoration: underline; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 18px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #334155; vertical-align: middle; font-size: 13px; }
+    th { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+    tr.row-checked { background: rgba(5, 150, 105, 0.08); }
+    .action-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .check-box { width: 17px; height: 17px; cursor: pointer; accent-color: #10b981; }
+
+    /* Modal */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; z-index: 1000; padding: 20px; }
+    .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; width: 100%; max-width: 780px; max-height: 92vh; overflow-y: auto; padding: 20px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 14px; gap: 10px; }
+    .modal-header h3 { margin: 0; font-size: 16px; }
+    .nav-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #0f172a; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; border: 1px solid #334155; }
+    .snapshot-img { width: 100%; border-radius: 8px; border: 1px solid #334155; background: #0f172a; min-height: 260px; max-height: 420px; object-fit: contain; }
+    .ptz-panel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: #0f172a; padding: 12px 16px; border-radius: 8px; border: 1px solid #334155; margin-top: 12px; }
+    .ptz-pad { display: grid; grid-template-columns: repeat(3, 42px); gap: 6px; }
+    .ptz-pad button { padding: 8px 0; font-size: 14px; }
+    .ptz-zoom { display: flex; gap: 8px; align-items: center; }
+    .ptz-status { font-size: 12px; color: #94a3b8; }
+    .seg-list { max-height: 260px; overflow-y: auto; border: 1px solid #334155; border-radius: 8px; }
+    .incident-box { background: rgba(127,29,29,0.25); border: 1px solid #ef4444; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+    .note-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Hikvision NVR — Daily Morning Admin Check</h1>
+      <div id="lastUpdated" class="subtitle">Loading status...</div>
+    </div>
+    <div class="controls">
+      <select id="hoursSelect" onchange="loadData()">
+        <option value="12">Overnight (Last 12h)</option>
+        <option value="24" selected>Last 24 Hours</option>
+        <option value="48">Last 48 Hours</option>
+      </select>
+      <button class="btn-success" onclick="exportCSV()">⬇ Export Morning Report</button>
+      <button onclick="loadData()">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- Clickable Morning KPI Summary -->
+  <div class="kpi-grid">
+    <div id="card-online" class="kpi-card" onclick="setFilter('online')">
+      <div class="kpi-label">Cameras Online</div>
+      <div id="kpiOnline" class="kpi-value" style="color:#34d399;">--</div>
+      <div class="kpi-hint">Click to filter</div>
+    </div>
+    <div id="card-offline" class="kpi-card" onclick="setFilter('offline')">
+      <div class="kpi-label">Cameras Offline</div>
+      <div id="kpiOffline" class="kpi-value" style="color:#f87171;">--</div>
+      <div class="kpi-hint">Click to filter</div>
+    </div>
+    <div id="card-motion" class="kpi-card" onclick="setFilter('motion')">
+      <div class="kpi-label">Motion Cameras</div>
+      <div id="kpiMotion" class="kpi-value" style="color:#a5b4fc;">--</div>
+      <div class="kpi-hint">Click to filter</div>
+    </div>
+    <div id="card-issues" class="kpi-card" onclick="setFilter('issues')">
+      <div class="kpi-label">Playback Stopped / Gaps</div>
+      <div id="kpiIssues" class="kpi-value" style="color:#fbbf24;">--</div>
+      <div class="kpi-hint">Click to filter</div>
+    </div>
+    <div id="card-all" class="kpi-card active-filter" onclick="setFilter('all')">
+      <div class="kpi-label">Morning Check Progress</div>
+      <div id="kpiProgress" class="kpi-value" style="color:#60a5fa;">0 / 0</div>
+      <div class="kpi-hint">Click to show all</div>
+    </div>
+  </div>
+
+  <!-- Interactive Filters Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <input type="text" id="searchInput" placeholder="Search Name, CH, or IP..." oninput="renderDashboard()" />
+      <button id="pill-all" class="filter-pill active" onclick="setFilter('all')">All</button>
+      <button id="pill-continuous" class="filter-pill" onclick="setFilter('continuous')">Continuous (24/7)</button>
+      <button id="pill-motion" class="filter-pill" onclick="setFilter('motion')">Motion Only</button>
+      <button id="pill-issues" class="filter-pill" onclick="setFilter('issues')">Issues / Gaps</button>
+      <label style="font-size:13px; cursor:pointer; margin-left:6px;">
+        <input type="checkbox" id="soundToggle" checked /> Sound Alert
+      </label>
+    </div>
+    <div class="toolbar-group">
+      <button class="btn-secondary btn-sm" onclick="markAllHealthyChecked()">✓ Auto-Check Healthy</button>
+      <button class="btn-secondary btn-sm" onclick="resetChecklist()">Reset Today's Check</button>
+    </div>
+  </div>
+
+  <div id="alertBanner" class="alert-banner"></div>
+  <div id="nvrTabs" class="nvr-tabs"></div>
+  <div id="dashboard">Loading NVR status...</div>
+
+  <!-- Interactive Modal -->
+  <div id="modalOverlay" class="modal-overlay" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Details</h3>
+        <button class="btn-secondary btn-sm" onclick="closeModal()">✕ Close (Esc)</button>
+      </div>
+      <div id="modalNav" class="nav-bar"></div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+    let globalData = null;
+    let flatCameras = [];
+    let activeFilter = "all";
+    let selectedNvr = "all";
+    let activeModal = { type: null, index: -1, gapText: "" };
+
+    function getTodayKey(prefix) {
+      return `${prefix}_${new Date().toISOString().slice(0, 10)}`;
+    }
+
+    function getCheckedMap() {
+      try { return JSON.parse(localStorage.getItem(getTodayKey("nvr_morning_check")) || "{}"); }
+      catch { return {}; }
+    }
+
+    function saveCheckedMap(map) {
+      localStorage.setItem(getTodayKey("nvr_morning_check"), JSON.stringify(map));
+      updateKPIs();
+    }
+
+    function getNotesMap() {
+      try { return JSON.parse(localStorage.getItem(getTodayKey("nvr_incident_notes")) || "{}"); }
+      catch { return {}; }
+    }
+
+    function saveIncidentNote(key) {
+      const val = document.getElementById("incidentNoteInput").value.trim();
+      const map = getNotesMap();
+      if (val) map[key] = val; else delete map[key];
+      localStorage.setItem(getTodayKey("nvr_incident_notes"), JSON.stringify(map));
+      const status = document.getElementById("noteSavedMsg");
+      if (status) {
+        status.textContent = "✓ Note saved to today's report";
+        setTimeout(() => { status.textContent = ""; }, 2500);
+      }
+      renderDashboard();
+    }
+
+    function toggleCheck(key, isChecked) {
+      const map = getCheckedMap();
+      if (isChecked) map[key] = new Date().toLocaleTimeString();
+      else delete map[key];
+      saveCheckedMap(map);
+      renderDashboard();
+    }
+
+    function markAllHealthyChecked() {
+      if (!globalData) return;
+      const map = getCheckedMap();
+      const nowStr = new Date().toLocaleTimeString();
+      globalData.nvrs.forEach(nvr => {
+        nvr.cameras.forEach(c => {
+          const isHealthy = c.online && (c.record_mode === "motion" || (c.recording && c.gaps.length === 0));
+          if (isHealthy) map[`${nvr.nvr_index}_${c.id}`] = nowStr;
+        });
+      });
+      saveCheckedMap(map);
+      renderDashboard();
+    }
+
+    function resetChecklist() {
+      localStorage.removeItem(getTodayKey("nvr_morning_check"));
+      localStorage.removeItem(getTodayKey("nvr_incident_notes"));
+      renderDashboard();
+    }
+
+    function selectNvrTab(val) {
+      selectedNvr = val;
+      renderDashboard();
+    }
+
+    function setFilter(mode) {
+      activeFilter = mode;
+      ["all", "online", "offline", "motion", "issues"].forEach(id => {
+        const el = document.getElementById(`card-${id}`);
+        if (el) el.classList.toggle("active-filter", mode === id);
+      });
+      ["all", "continuous", "motion", "issues"].forEach(id => {
+        const el = document.getElementById(`pill-${id}`);
+        if (el) el.classList.toggle("active", mode === id);
+      });
+      renderDashboard();
+    }
+
+    function playAlertBeep() {
+      if (!document.getElementById("soundToggle").checked) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+      } catch (e) {}
+    }
+
+    async function loadData() {
+      const hours = document.getElementById("hoursSelect").value;
+      document.getElementById("lastUpdated").textContent = "Fetching live data from all NVRs...";
+      try {
+        const res = await fetch(`${API_BASE}/api/status?hours=${hours}`);
+        globalData = await res.json();
+
+        flatCameras = [];
+        globalData.nvrs.forEach(nvr => {
+          nvr.cameras.forEach(c => {
+            flatCameras.push({ nvr_index: nvr.nvr_index, nvr_name: nvr.name, ...c });
+          });
+        });
+
+        document.getElementById("lastUpdated").textContent =
+          `Date: ${new Date().toLocaleDateString()} • Last updated: ${new Date().toLocaleTimeString()}`;
+
+        // Compact Alert Banner (numbers only — click View Details for full list)
+        const alertBanner = document.getElementById("alertBanner");
+        if (globalData.alerts && globalData.alerts.length > 0) {
+          const total = globalData.alerts.length;
+          const offlineCnt = globalData.alerts.filter(a => a.includes("OFFLINE")).length;
+          const stoppedCnt = globalData.alerts.filter(a => a.includes("STOPPED")).length;
+          const hddCnt = globalData.alerts.filter(a => a.includes("HDD")).length;
+
+          alertBanner.style.display = "flex";
+          alertBanner.innerHTML = `
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <strong style="color:#fff; font-size:15px;">⚠️ Active Morning Alerts: ${total}</strong>
+              ${offlineCnt ? `<span class="badge down">Offline: ${offlineCnt}</span>` : ''}
+              ${stoppedCnt ? `<span class="badge warn">Playback Stopped: ${stoppedCnt}</span>` : ''}
+              ${hddCnt ? `<span class="badge down">HDD Errors: ${hddCnt}</span>` : ''}
+            </div>
+            <button class="btn-secondary btn-sm" style="background:#991b1b; color:#fff;" onclick="openAlertsModal()">
+              View Details (${total}) ▸
+            </button>
+          `;
+          playAlertBeep();
+        } else {
+          alertBanner.style.display = "none";
+        }
+
+        renderDashboard();
+      } catch (err) {
+        document.getElementById("dashboard").innerHTML =
+          "<p style='color:#f87171'>Cannot connect to backend at http://127.0.0.1:8000. Make sure uvicorn is running.</p>";
+      }
+    }
+
+    function updateKPIs() {
+      if (!globalData) return;
+      const checkedMap = getCheckedMap();
+      let total = 0, online = 0, offline = 0, motion = 0, issues = 0, checked = 0;
+
+      globalData.nvrs.forEach(nvr => {
+        nvr.cameras.forEach(c => {
+          total++;
+          if (c.online) online++; else offline++;
+          if (c.record_mode === "motion") motion++;
+          if (c.record_mode === "continuous" && (!c.recording || c.gaps.length > 0)) issues++;
+          if (checkedMap[`${nvr.nvr_index}_${c.id}`]) checked++;
+        });
+      });
+
+      document.getElementById("kpiOnline").textContent = online;
+      document.getElementById("kpiOffline").textContent = offline;
+      document.getElementById("kpiMotion").textContent = motion;
+      document.getElementById("kpiIssues").textContent = issues;
+      document.getElementById("kpiProgress").textContent = `${checked} / ${total}`;
+    }
+
+    function findFlatIndex(nvrIndex, chId) {
+      return flatCameras.findIndex(c => c.nvr_index === nvrIndex && c.id === chId);
+    }
+
+    function renderDashboard() {
+      if (!globalData) return;
+      updateKPIs();
+
+      document.getElementById("nvrTabs").innerHTML = `
+        <button class="nvr-tab ${selectedNvr === 'all' ? 'active' : ''}" onclick="selectNvrTab('all')">
+          All NVRs (${globalData.nvrs.length})
+        </button>
+        ${globalData.nvrs.map(n => {
+          const dotClass = !n.online ? 'dot-err' : (n.issue_count > 0 ? 'dot-warn' : 'dot-ok');
+          return `
+            <button class="nvr-tab ${selectedNvr === n.nvr_index ? 'active' : ''}" onclick="selectNvrTab(${n.nvr_index})">
+              <span class="dot ${dotClass}"></span>
+              ${n.name}
+              ${n.issue_count > 0 ? `<span class="badge down">${n.issue_count}</span>` : ''}
+            </button>
+          `;
+        }).join('')}
+      `;
+
+      const search = document.getElementById("searchInput").value.trim().toLowerCase();
+      const checkedMap = getCheckedMap();
+      const notesMap = getNotesMap();
+      const container = document.getElementById("dashboard");
+
+      const visibleNvrs = selectedNvr === "all"
+        ? globalData.nvrs
+        : globalData.nvrs.filter(n => n.nvr_index === selectedNvr);
+
+      container.innerHTML = visibleNvrs.map(nvr => {
+        const filteredCams = nvr.cameras.filter(c => {
+          const matchesSearch =
+            c.channel.toLowerCase().includes(search) ||
+            c.name.toLowerCase().includes(search) ||
+            c.ip.toLowerCase().includes(search);
+          if (!matchesSearch) return false;
+
+          const hasIssue = !c.online || (c.record_mode === "continuous" && (!c.recording || c.gaps.length > 0));
+          if (activeFilter === "online") return c.online;
+          if (activeFilter === "offline") return !c.online;
+          if (activeFilter === "motion") return c.record_mode === "motion";
+          if (activeFilter === "continuous") return c.record_mode !== "motion";
+          if (activeFilter === "issues") return hasIssue;
+          return true;
+        });
+
+        const continuousCams = filteredCams.filter(c => c.record_mode !== "motion");
+        const motionCams = filteredCams.filter(c => c.record_mode === "motion");
+
+        const showContinuous = activeFilter !== "motion";
+        const showMotion = activeFilter !== "continuous";
+
+        return `
+          <div class="nvr-card">
+            <div class="nvr-header">
+              <h2>${nvr.name} (<a class="ip-link" href="http://${nvr.ip}" target="_blank" title="Open NVR Web UI">${nvr.ip} ↗</a>)
+                <span class="badge ${nvr.online ? 'up' : 'down'}">${nvr.online ? 'ONLINE' : 'OFFLINE'}</span>
+              </h2>
+            </div>
+
+            ${!nvr.online ? '<p style="color:#f87171;">Cannot reach NVR or authentication failed.</p>' : `
+              ${showContinuous ? `
+                <div class="section-title">
+                  📹 Continuous Recording Cameras (24/7)
+                  <span class="badge up">${continuousCams.length}</span>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width:45px;">Check</th>
+                      <th>Camera Name / CH</th>
+                      <th>Camera IP</th>
+                      <th>Status</th>
+                      <th>Playback</th>
+                      <th>Gap Incidents</th>
+                      <th>Sound</th>
+                      <th>Admin Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${continuousCams.length === 0 ? '<tr><td colspan="8" style="color:#94a3b8;">No continuous cameras match this filter.</td></tr>' : continuousCams.map(c => {
+                      const key = `${nvr.nvr_index}_${c.id}`;
+                      const isChecked = !!checkedMap[key];
+                      const note = notesMap[key];
+                      const fIdx = findFlatIndex(nvr.nvr_index, c.id);
+                      return `
+                        <tr class="${isChecked ? 'row-checked' : ''}">
+                          <td>
+                            <input type="checkbox" class="check-box" ${isChecked ? 'checked' : ''}
+                              onchange="toggleCheck('${key}', this.checked)" />
+                          </td>
+                          <td>
+                            <strong>${c.name}</strong>
+                            <div class="cam-sub">${c.channel} ${note ? '• 📝 Note logged' : ''}</div>
+                          </td>
+                          <td><a class="ip-link" href="http://${c.ip}" target="_blank">${c.ip} ↗</a></td>
+                          <td>
+                            <button class="badge badge-btn ${c.online ? 'up' : 'down'}" onclick="openCameraModal('snapshot', ${fIdx})" title="Click to view live snapshot">
+                              ${c.online ? 'UP' : 'DOWN'}
+                            </button>
+                          </td>
+                          <td>
+                            <button class="badge badge-btn ${c.recording ? 'up' : 'down'}" onclick="openCameraModal('playback', ${fIdx})" title="Click to inspect playback">
+                              ${c.recording ? 'RECORDING' : 'STOPPED'}
+                            </button>
+                          </td>
+                          <td>
+                            ${c.gaps.length === 0
+                              ? '<span style="color:#34d399; font-size:12px;">No Gaps</span>'
+                              : `<button class="gap-btn" onclick="openGapDetail(${fIdx})" title="Click to view all gap timings">⚠️ ${c.gaps.length} ${c.gaps.length === 1 ? 'Gap' : 'Gaps'} — View Details ▸</button>`}
+                          </td>
+                          <td><span class="badge ${c.audio ? 'up' : 'warn'}">${c.audio ? 'ON' : 'OFF'}</span></td>
+                          <td>
+                            <div class="action-btns">
+                              <button class="btn-secondary btn-sm" onclick="openCameraModal('playback', ${fIdx})">▶ Playback</button>
+                              <button class="btn-secondary btn-sm" onclick="openCameraModal('snapshot', ${fIdx})">📷 View / PTZ</button>
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              ` : ''}
+
+              ${showMotion ? `
+                <div class="section-title">
+                  🏃 Motion Detection Cameras
+                  <span class="badge motion">${motionCams.length}</span>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width:45px;">Check</th>
+                      <th>Camera Name / CH</th>
+                      <th>Camera IP</th>
+                      <th>Status</th>
+                      <th>Mode (Click)</th>
+                      <th>Last Motion / Clips</th>
+                      <th>Sound</th>
+                      <th>Admin Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${motionCams.length === 0 ? '<tr><td colspan="8" style="color:#94a3b8;">No motion-only cameras match this filter.</td></tr>' : motionCams.map(c => {
+                      const key = `${nvr.nvr_index}_${c.id}`;
+                      const isChecked = !!checkedMap[key];
+                      const note = notesMap[key];
+                      const fIdx = findFlatIndex(nvr.nvr_index, c.id);
+                      return `
+                        <tr class="${isChecked ? 'row-checked' : ''}">
+                          <td>
+                            <input type="checkbox" class="check-box" ${isChecked ? 'checked' : ''}
+                              onchange="toggleCheck('${key}', this.checked)" />
+                          </td>
+                          <td>
+                            <strong>${c.name}</strong>
+                            <div class="cam-sub">${c.channel} ${note ? '• 📝 Note logged' : ''}</div>
+                          </td>
+                          <td><a class="ip-link" href="http://${c.ip}" target="_blank">${c.ip} ↗</a></td>
+                          <td>
+                            <button class="badge badge-btn ${c.online ? 'up' : 'down'}" onclick="openCameraModal('snapshot', ${fIdx})" title="Click to view live snapshot">
+                              ${c.online ? 'UP' : 'DOWN'}
+                            </button>
+                          </td>
+                          <td>
+                            <button class="badge badge-btn motion" onclick="openCameraModal('playback', ${fIdx})" title="Click to view motion clips">
+                              MOTION ▸
+                            </button>
+                          </td>
+                          <td>
+                            <div>${c.last_motion}</div>
+                            <div class="cam-sub">${c.clip_count} motion clips</div>
+                          </td>
+                          <td><span class="badge ${c.audio ? 'up' : 'warn'}">${c.audio ? 'ON' : 'OFF'}</span></td>
+                          <td>
+                            <div class="action-btns">
+                              <button class="btn-secondary btn-sm" onclick="openCameraModal('playback', ${fIdx})">▶ Clips</button>
+                              <button class="btn-secondary btn-sm" onclick="openCameraModal('snapshot', ${fIdx})">📷 View / PTZ</button>
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              ` : ''}
+
+              <div class="section-title">💾 Storage (HDD) Health</div>
+              <table>
+                <thead><tr><th>HDD ID</th><th>Health</th><th>Total (GB)</th><th>Free (GB)</th><th>Used (%)</th></tr></thead>
+                <tbody>
+                  ${nvr.hdds.map(h => `
+                    <tr>
+                      <td>HDD ${h.id}</td>
+                      <td><span class="badge ${h.status === 'OK' ? 'up' : 'down'}">${h.status}</span></td>
+                      <td>${h.total_gb} GB</td>
+                      <td>${h.free_gb} GB</td>
+                      <td>${h.used_pct}%</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            `}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openAlertsModal() {
+      if (!globalData || !globalData.alerts) return;
+      activeModal = { type: "alerts", index: -1, gapText: "" };
+      document.getElementById("modalOverlay").style.display = "flex";
+      document.getElementById("modalTitle").textContent = `⚠️ Active Morning Alerts (${globalData.alerts.length})`;
+      document.getElementById("modalNav").style.display = "none";
+
+      document.getElementById("modalBody").innerHTML = `
+        <div class="incident-box" style="margin-bottom:0;">
+          <div style="max-height:420px; overflow-y:auto; padding-right:6px;">
+            ${globalData.alerts.map((a, i) => `
+              <div style="font-size:13px; color:#fff; padding:8px 0; border-bottom:1px solid rgba(239,68,68,0.25);">
+                <strong>${i + 1}.</strong> ${a}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function openGapDetail(flatIndex, gapText = "") {
+      openCameraModal("gap", flatIndex, gapText);
+    }
+
+    function openCameraModal(type, flatIndex, gapText = "") {
+      if (flatIndex < 0 || flatIndex >= flatCameras.length) return;
+      activeModal = { type, index: flatIndex, gapText };
+      const cam = flatCameras[flatIndex];
+      const key = `${cam.nvr_index}_${cam.id}`;
+      const isChecked = !!getCheckedMap()[key];
+
+      const titles = {
+        snapshot: `Live View & PTZ — ${cam.channel}: ${cam.name}`,
+        playback: `Playback Audit — ${cam.channel}: ${cam.name}`,
+        gap: `⚠️ Gap Incident Details — ${cam.channel}: ${cam.name}`
+      };
+
+      document.getElementById("modalOverlay").style.display = "flex";
+      document.getElementById("modalNav").style.display = "flex";
+      document.getElementById("modalTitle").textContent = titles[type] || cam.name;
+
+      document.getElementById("modalNav").innerHTML = `
+        <button class="btn-secondary btn-sm" onclick="navigateModal(-1)" ${flatIndex === 0 ? 'disabled' : ''}>◀ Prev Camera</button>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span style="font-size:12px; color:#94a3b8;">${flatIndex + 1} / ${flatCameras.length}</span>
+          <button class="btn-secondary btn-sm" onclick="openCameraModal('playback', ${flatIndex})">▶ Playback</button>
+          <button class="btn-secondary btn-sm" onclick="openCameraModal('snapshot', ${flatIndex})">📷 Live / PTZ</button>
+          <button class="btn-success btn-sm" onclick="verifyAndNext('${key}')">
+            ${isChecked ? '✓ Verified — Next ▶' : '✓ Verify & Next ▶'}
+          </button>
+        </div>
+        <button class="btn-secondary btn-sm" onclick="navigateModal(1)" ${flatIndex === flatCameras.length - 1 ? 'disabled' : ''}>Next Camera ▶</button>
+      `;
+
+      if (type === "snapshot") renderSnapshotBody(cam);
+      else if (type === "gap") renderGapDetailBody(cam, gapText);
+      else renderPlaybackBody(cam);
+    }
+
+    function navigateModal(delta) {
+      const nextIdx = activeModal.index + delta;
+      if (nextIdx >= 0 && nextIdx < flatCameras.length) {
+        const nextType = activeModal.type === "gap" ? "playback" : activeModal.type;
+        openCameraModal(nextType, nextIdx);
+      }
+    }
+
+    function verifyAndNext(key) {
+      toggleCheck(key, true);
+      if (activeModal.index < flatCameras.length - 1) navigateModal(1);
+      else closeModal();
+    }
+
+    async function renderGapDetailBody(cam, gapText) {
+      const key = `${cam.nvr_index}_${cam.id}`;
+      const existingNote = getNotesMap()[key] || "";
+      const hours = document.getElementById("hoursSelect").value;
+      const gapList = gapText ? [gapText] : (cam.gaps || []);
+
+      document.getElementById("modalBody").innerHTML = `
+        <div class="incident-box">
+          <div style="font-size:12px; color:#fca5a5; text-transform:uppercase; font-weight:700; margin-bottom:6px;">
+            Gap Incidents (${gapList.length}) — ${cam.nvr_name} • ${cam.name} (${cam.channel})
+          </div>
+          <div style="max-height:180px; overflow-y:auto; padding-right:4px;">
+            ${gapList.map(g => `<div style="font-size:13px; color:#fff; padding:4px 0; border-bottom:1px solid rgba(239,68,68,0.25);">⚠️ ${g}</div>`).join('')}
+          </div>
+        </div>
+
+        <div class="note-box">
+          <div style="font-size:13px; font-weight:600; margin-bottom:6px;">Admin Incident Note / Action Taken</div>
+          <textarea id="incidentNoteInput" rows="2" style="width:100%; margin-bottom:8px;" placeholder="e.g., Power fluctuation at 2 AM, checked NVR logs, raised IT ticket...">${existingNote}</textarea>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button class="btn-success btn-sm" onclick="saveIncidentNote('${key}')">💾 Save Note</button>
+            <span id="noteSavedMsg" style="font-size:12px; color:#34d399;"></span>
+          </div>
+        </div>
+
+        <div id="gapTimelineBox"><p style="color:#94a3b8; font-size:13px;">Loading surrounding playback segments...</p></div>
+      `;
+
+      try {
+        const res = await fetch(`${API_BASE}/api/playback/${cam.nvr_index}/${cam.id}?hours=${hours}`);
+        const pb = await res.json();
+        document.getElementById("gapTimelineBox").innerHTML = `
+          <h4 style="margin:0 0 8px 0; color:#cbd5e1;">Surrounding Recorded Segments (Last ${hours}h)</h4>
+          <div class="seg-list">
+            <table style="margin:0;">
+              <thead><tr><th>Start Time</th><th>End Time</th><th>Duration</th></tr></thead>
+              <tbody>
+                ${pb.segments.length === 0
+                  ? '<tr><td colspan="3" style="color:#94a3b8;">No recorded segments found.</td></tr>'
+                  : pb.segments.map(s => `
+                    <tr><td>${s.start}</td><td>${s.end}</td><td>${s.duration_min} min</td></tr>
+                  `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } catch (e) {
+        document.getElementById("gapTimelineBox").innerHTML = `<p style="color:#f87171;">Failed to load segments.</p>`;
+      }
+    }
+
+    function renderSnapshotBody(cam) {
+      const imgUrl = `${API_BASE}/api/snapshot/${cam.nvr_index}/${cam.id}?t=${Date.now()}`;
+      document.getElementById("modalBody").innerHTML = `
+        <div style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:12px; color:#94a3b8;">IP: <a class="ip-link" href="http://${cam.ip}" target="_blank">${cam.ip} ↗</a></span>
+          <button class="btn-sm" onclick="refreshSnapshotImg(${cam.nvr_index}, '${cam.id}')">↻ Refresh Image</button>
+        </div>
+        <img id="liveSnapImg" class="snapshot-img" src="${imgUrl}" alt="Loading snapshot..."
+          onerror="this.alt='Snapshot unavailable (camera offline or disabled)'" />
+        <div class="ptz-panel">
+          <div>
+            <div style="font-size:13px; font-weight:600; margin-bottom:4px;">PTZ Navigation</div>
+            <div id="ptzStatus" class="ptz-status">Click arrows to pan/tilt/zoom</div>
+          </div>
+          <div class="ptz-pad">
+            <div></div>
+            <button class="btn-secondary" onclick="sendPTZ(${cam.nvr_index}, '${cam.id}', 0, 50, 0)">▲</button>
+            <div></div>
+            <button class="btn-secondary" onclick="sendPTZ(${cam.nvr_index}, '${cam.id}', -50, 0, 0)">◀</button>
+            <button class="btn-secondary" onclick="refreshSnapshotImg(${cam.nvr_index}, '${cam.id}')">●</button>
+            <button class="btn-secondary" onclick="sendPTZ(${cam.nvr_index}, '${cam.id}', 50, 0, 0)">▶</button>
+            <div></div>
+            <button class="btn-secondary" onclick="sendPTZ(${cam.nvr_index}, '${cam.id}', 0, -50, 0)">▼</button>
+            <div></div>
+          </div>
+          <div class="ptz-zoom">
+            <button class="btn-secondary btn-sm" onclick="sendPTZ(${cam.nvr_index}, '${cam.id}', 0, 0, 40)">＋ Zoom In</button>
+            <button class="btn-secondary btn-sm" onclick="sendPTZ(${cam.nvr_index}, '${cam.id}', 0, 0, -40)">－ Zoom Out</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function refreshSnapshotImg(nvrIndex, chId) {
+      const img = document.getElementById("liveSnapImg");
+      if (img) img.src = `${API_BASE}/api/snapshot/${nvrIndex}/${chId}?t=${Date.now()}`;
+    }
+
+    async function sendPTZ(nvrIndex, chId, pan, tilt, zoom) {
+      const statusEl = document.getElementById("ptzStatus");
+      if (statusEl) statusEl.textContent = "Moving camera...";
+      try {
+        const res = await fetch(`${API_BASE}/api/ptz/${nvrIndex}/${chId}?pan=${pan}&tilt=${tilt}&zoom=${zoom}`, { method: "POST" });
+        if (res.ok) {
+          if (statusEl) statusEl.textContent = "Moved! Refreshing view...";
+          setTimeout(() => { refreshSnapshotImg(nvrIndex, chId); if (statusEl) statusEl.textContent = "Ready"; }, 300);
+        } else {
+          if (statusEl) statusEl.textContent = "Fixed camera (PTZ not supported)";
+        }
+      } catch (e) {
+        if (statusEl) statusEl.textContent = "PTZ request failed";
+      }
+    }
+
+    async function renderPlaybackBody(cam) {
+      const hours = document.getElementById("hoursSelect").value;
+      document.getElementById("modalBody").innerHTML = `<p style="color:#94a3b8;">Querying NVR playback timeline...</p>`;
+
+      try {
+        const res = await fetch(`${API_BASE}/api/playback/${cam.nvr_index}/${cam.id}?hours=${hours}`);
+        const pb = await res.json();
+        const isMotion = pb.record_mode === "motion";
+
+        document.getElementById("modalBody").innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <div>
+              <strong>Mode:</strong>
+              <span class="badge ${isMotion ? 'motion' : (pb.recording ? 'up' : 'down')}">
+                ${isMotion ? 'MOTION RECORDING' : (pb.recording ? 'CONTINUOUS ACTIVE' : 'PLAYBACK STOPPED')}
+              </span>
+            </div>
+            <button class="btn-sm" onclick="openCameraModal('playback', ${activeModal.index})">↻ Re-check</button>
+          </div>
+
+          ${!isMotion ? `
+            <h4 style="margin:0 0 8px 0; color:#fca5a5;">Detected Gaps (${pb.gaps.length})</h4>
+            ${pb.gaps.length === 0
+              ? '<p style="color:#34d399; font-size:13px; margin-top:0;">No recording gaps detected in this window.</p>'
+              : `<button class="gap-btn" onclick="openGapDetail(${activeModal.index})">⚠️ View All ${pb.gaps.length} Gaps & Log Note ▸</button>`
+            }
+          ` : `<p style="color:#a5b4fc; font-size:13px; margin-top:0;">Last motion detected: <strong>${pb.last_motion}</strong> (${pb.clip_count} clips)</p>`}
+
+          <h4 style="margin:16px 0 8px 0; color:#cbd5e1;">Recorded Video Segments (${pb.segments.length})</h4>
+          <div class="seg-list">
+            <table style="margin:0;">
+              <thead><tr><th>Start Time</th><th>End Time</th><th>Duration</th></tr></thead>
+              <tbody>
+                ${pb.segments.length === 0
+                  ? '<tr><td colspan="3" style="color:#94a3b8;">No recorded segments found.</td></tr>'
+                  : pb.segments.map(s => `
+                    <tr><td>${s.start}</td><td>${s.end}</td><td>${s.duration_min} min</td></tr>
+                  `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } catch (e) {
+        document.getElementById("modalBody").innerHTML = `<p style="color:#f87171;">Failed to query playback details.</p>`;
+      }
+    }
+
+    function closeModal() {
+      document.getElementById("modalOverlay").style.display = "none";
+      activeModal = { type: null, index: -1, gapText: "" };
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (activeModal.type === null) return;
+      if (e.key === "Escape") closeModal();
+      if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+      if (e.key === "ArrowLeft") navigateModal(-1);
+      if (e.key === "ArrowRight") navigateModal(1);
+    });
+
+    function exportCSV() {
+      if (!globalData) return;
+      const checkedMap = getCheckedMap();
+      const notesMap = getNotesMap();
+      const rows = [["Date", "NVR", "Channel", "Camera Name", "Camera IP", "Mode", "CCTV Status", "Playback", "Gaps / Last Motion", "Sound", "Admin Verified", "Incident Note"]];
+      const today = new Date().toLocaleDateString();
+
+      globalData.nvrs.forEach(nvr => {
+        nvr.cameras.forEach(c => {
+          const key = `${nvr.nvr_index}_${c.id}`;
+          const verifiedAt = checkedMap[key] || "Pending";
+          const note = notesMap[key] || "";
+          const detailText = c.record_mode === "motion"
+            ? `Last Motion: ${c.last_motion} (${c.clip_count} clips)`
+            : (c.gaps.length ? c.gaps.join(" | ") : "No Gaps");
+          rows.push([
+            today, nvr.name, c.channel, c.name, c.ip,
+            c.record_mode.toUpperCase(),
+            c.online ? "UP" : "DOWN",
+            c.recording ? "RECORDING" : "STOPPED",
+            detailText,
+            c.audio ? "ON" : "OFF",
+            verifiedAt,
+            note
+          ]);
+        });
+      });
+
+      const csvContent = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `NVR_Morning_Check_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+    }
+
+    loadData();
+    setInterval(loadData, 60000);
+  </script>
+</body>
+</html>
