@@ -206,10 +206,7 @@
   </main>
 
   <script>
-    const apiHost = window.location.hostname === "localhost"
-      ? "127.0.0.1"
-      : window.location.hostname;
-    const API_BASE = `${window.location.protocol}//${apiHost}:8000`;
+    const API_BASE = `${window.location.protocol}//${window.location.hostname}:8000`;
     let globalData = null;
     let flatCameras = [];
     let activeFilter = "all";
