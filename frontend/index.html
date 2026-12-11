@@ -181,7 +181,7 @@
   </div>
 
   <script>
-    const API_BASE = "http://127.0.0.1:8000";
+    const API_BASE = "http://192.168.11.210:8000";
     let globalData = null;
     let flatCameras = [];
     let activeFilter = "all";
@@ -324,7 +324,7 @@
         renderDashboard();
       } catch (err) {
         document.getElementById("dashboard").innerHTML =
-          "<p style='color:#f87171'>Cannot connect to backend at http://127.0.0.1:8000. Make sure uvicorn is running.</p>";
+          "<p style='color:#f87171'>Cannot connect to backend at http://192.168.11.210:8000. Make sure uvicorn is running.</p>";
       }
     }
 
