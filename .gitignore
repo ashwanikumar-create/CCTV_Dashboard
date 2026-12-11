@@ -1,0 +1,4 @@
+.env
+venv/
+backend/venv/
+.DS_Store

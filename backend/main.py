@@ -1,31 +1,149 @@
-from fastapi import FastAPI, Response, HTTPException
+import hmac
+import json
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, Response, HTTPException, Depends, Cookie
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 import requests
 from requests.auth import HTTPDigestAuth
 import xmltodict
 import time
-from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
+
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+if ENV_FILE.exists():
+    for line_number, line in enumerate(ENV_FILE.read_text().splitlines(), start=1):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        key, separator, value = entry.partition("=")
+        if not separator or not key.strip():
+            raise RuntimeError(f"Invalid .env entry on line {line_number}")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        os.environ[key.strip()] = value
+
+
+def load_nvrs():
+    raw_nvrs = os.getenv("CCTV_NVRS_JSON")
+    if not raw_nvrs:
+        raise RuntimeError("CCTV_NVRS_JSON is missing from .env")
+    try:
+        nvrs = json.loads(raw_nvrs)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("CCTV_NVRS_JSON must contain valid JSON") from exc
+    required_fields = ("name", "ip", "user", "pass")
+    if not isinstance(nvrs, list) or not nvrs or any(
+        not isinstance(nvr, dict)
+        or any(
+            not isinstance(nvr.get(field), str) or not nvr[field].strip()
+            for field in required_fields
+        )
+        for nvr in nvrs
+    ):
+        raise RuntimeError(
+            "CCTV_NVRS_JSON must be a non-empty array of NVR objects with name, ip, user, and pass strings"
+        )
+    return nvrs
+
 
 app = FastAPI()
 
+FRONTEND_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS",
+        "http://localhost:3002,http://127.0.0.1:3002",
+    ).split(",")
+    if origin.strip()
+]
+SESSION_COOKIE = "cctv_session"
+SESSION_LIFETIME = timedelta(hours=12)
+sessions = {}
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=FRONTEND_ORIGINS,
+    allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
 )
 
-# Update NVRs 2-5 with your actual IP addresses and credentials
-NVRS = [
-    {"name": "NVR 1 - Main Office",  "ip": "192.168.10.201", "user": "admin", "pass": "abc@12345"},
-    {"name": "NVR 2 - Gate / Entry", "ip": "192.168.10.200", "user": "admin", "pass": "abc@12345"},
-    {"name": "NVR 3 - Warehouse",    "ip": "192.168.19.10", "user": "admin", "pass": "Ispl@232860"},
-    {"name": "NVR 4 - Production",   "ip": "192.168.16.10", "user": "admin", "pass": "abc@12345"},
-    {"name": "NVR 5 - Parking",      "ip": "192.168.11.130", "user": "admin", "pass": "abc@12345"},
-    {"name": "NVR 4 - Production",   "ip": "192.168.11.129", "user": "admin", "pass": "abc@12345"},
-    {"name": "NVR 5 - Parking",      "ip": "192.168.33.10", "user": "admin", "pass": "Axis@232860"},
-]
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+def require_authenticated_user(
+    session_id: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE),
+):
+    expires_at = sessions.get(session_id) if session_id else None
+    if expires_at is None or expires_at <= datetime.now(timezone.utc):
+        if session_id:
+            sessions.pop(session_id, None)
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+
+@app.post("/api/login")
+def login(credentials: LoginRequest, response: Response):
+    expected_username = os.getenv("CCTV_LOGIN_USERNAME")
+    expected_password = os.getenv("CCTV_LOGIN_PASSWORD")
+    if not expected_username or not expected_password:
+        raise HTTPException(status_code=503, detail="Dashboard login is not configured")
+
+    username_matches = hmac.compare_digest(
+        credentials.username.encode("utf-8"), expected_username.encode("utf-8")
+    )
+    password_matches = hmac.compare_digest(
+        credentials.password.encode("utf-8"), expected_password.encode("utf-8")
+    )
+    if not (username_matches and password_matches):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+
+    session_id = secrets.token_urlsafe(32)
+    sessions[session_id] = datetime.now(timezone.utc) + SESSION_LIFETIME
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=session_id,
+        max_age=int(SESSION_LIFETIME.total_seconds()),
+        httponly=True,
+        secure=os.getenv("CCTV_COOKIE_SECURE", "").lower() == "true",
+        samesite="strict",
+        path="/api",
+    )
+    return {"authenticated": True}
+
+
+@app.get("/api/auth/session")
+def check_session(_: None = Depends(require_authenticated_user)):
+    return {"authenticated": True}
+
+
+@app.post("/api/logout")
+def logout(
+    response: Response,
+    session_id: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE),
+):
+    if session_id:
+        sessions.pop(session_id, None)
+    response.delete_cookie(
+        key=SESSION_COOKIE,
+        httponly=True,
+        secure=os.getenv("CCTV_COOKIE_SECURE", "").lower() == "true",
+        samesite="strict",
+        path="/api",
+    )
+    return {"authenticated": False}
+
+
+NVRS = load_nvrs()
 GAP_THRESHOLD_MIN = 5
 
 
@@ -290,7 +408,7 @@ def poll_single_nvr(idx, nvr, hours):
 
 
 @app.get("/api/status")
-def get_nvr_status(hours: int = 24):
+def get_nvr_status(hours: int = 24, _: None = Depends(require_authenticated_user)):
     """Polls all configured NVRs in parallel."""
     results = []
     all_alerts = []
@@ -306,7 +424,12 @@ def get_nvr_status(hours: int = 24):
 
 
 @app.get("/api/playback/{nvr_index}/{ch_id}")
-def get_channel_playback(nvr_index: int, ch_id: str, hours: int = 24):
+def get_channel_playback(
+    nvr_index: int,
+    ch_id: str,
+    hours: int = 24,
+    _: None = Depends(require_authenticated_user),
+):
     if nvr_index < 0 or nvr_index >= len(NVRS):
         raise HTTPException(status_code=404, detail="NVR not found")
     nvr = NVRS[nvr_index]
@@ -314,7 +437,9 @@ def get_channel_playback(nvr_index: int, ch_id: str, hours: int = 24):
 
 
 @app.get("/api/snapshot/{nvr_index}/{ch_id}")
-def get_channel_snapshot(nvr_index: int, ch_id: str):
+def get_channel_snapshot(
+    nvr_index: int, ch_id: str, _: None = Depends(require_authenticated_user)
+):
     if nvr_index < 0 or nvr_index >= len(NVRS):
         raise HTTPException(status_code=404, detail="NVR not found")
     nvr = NVRS[nvr_index]
@@ -329,7 +454,14 @@ def get_channel_snapshot(nvr_index: int, ch_id: str):
 
 
 @app.post("/api/ptz/{nvr_index}/{ch_id}")
-def control_ptz(nvr_index: int, ch_id: str, pan: int = 0, tilt: int = 0, zoom: int = 0):
+def control_ptz(
+    nvr_index: int,
+    ch_id: str,
+    pan: int = 0,
+    tilt: int = 0,
+    zoom: int = 0,
+    _: None = Depends(require_authenticated_user),
+):
     """Nudges a PTZ camera in the requested direction and stops automatically."""
     if nvr_index < 0 or nvr_index >= len(NVRS):
         raise HTTPException(status_code=404, detail="NVR not found")

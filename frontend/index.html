@@ -98,9 +98,32 @@
     .seg-list { max-height: 260px; overflow-y: auto; border: 1px solid #334155; border-radius: 8px; }
     .incident-box { background: rgba(127,29,29,0.25); border: 1px solid #ef4444; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
     .note-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+    [hidden] { display: none !important; }
+    .login-screen { min-height: calc(100vh - 40px); display: grid; place-items: center; }
+    .login-card { width: 100%; max-width: 380px; padding: 28px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; }
+    .login-card h1 { margin: 0 0 8px; font-size: 22px; }
+    .login-card p { color: #94a3b8; font-size: 13px; margin: 0 0 22px; }
+    .login-card label { display: block; margin: 14px 0 6px; font-size: 13px; }
+    .login-card input { width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid #475569; padding: 11px 12px; border-radius: 6px; font: inherit; }
+    .login-card button { width: 100%; margin-top: 20px; padding: 11px; }
+    .login-error { color: #fca5a5 !important; min-height: 18px; margin: 12px 0 0 !important; }
   </style>
 </head>
 <body>
+  <section id="loginScreen" class="login-screen">
+    <form id="loginForm" class="login-card">
+      <h1>CCTV Dashboard</h1>
+      <p>Sign in to continue to the camera monitoring dashboard.</p>
+      <label for="loginUsername">Username</label>
+      <input id="loginUsername" name="username" autocomplete="username" required />
+      <label for="loginPassword">Password</label>
+      <input id="loginPassword" name="password" type="password" autocomplete="current-password" required />
+      <button id="loginButton" type="submit">Sign in</button>
+      <p id="loginError" class="login-error" role="alert"></p>
+    </form>
+  </section>
+
+  <main id="dashboardApp" hidden>
   <div class="header">
     <div>
       <h1>Hikvision NVR — Daily Morning Admin Check</h1>
@@ -114,6 +137,7 @@
       </select>
       <button class="btn-success" onclick="exportCSV()">⬇ Export Morning Report</button>
       <button onclick="loadData()">↻ Refresh</button>
+      <button class="btn-secondary" onclick="logout()">Sign out</button>
     </div>
   </div>
 
@@ -179,14 +203,109 @@
       <div id="modalBody"></div>
     </div>
   </div>
+  </main>
 
   <script>
-    const API_BASE = "http://192.168.11.210:8000";
+    const API_BASE = `${window.location.protocol}//${window.location.hostname}:8000`;
     let globalData = null;
     let flatCameras = [];
     let activeFilter = "all";
     let selectedNvr = "all";
     let activeModal = { type: null, index: -1, gapText: "" };
+    let refreshTimer = null;
+
+    function showDashboard() {
+      document.getElementById("loginScreen").hidden = true;
+      document.getElementById("dashboardApp").hidden = false;
+      document.getElementById("loginError").textContent = "";
+      loadData();
+      if (refreshTimer === null) refreshTimer = setInterval(loadData, 60000);
+    }
+
+    function showLogin(message = "") {
+      if (refreshTimer !== null) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      }
+      globalData = null;
+      flatCameras = [];
+      document.getElementById("dashboardApp").hidden = true;
+      document.getElementById("loginScreen").hidden = false;
+      document.getElementById("loginError").textContent = message;
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, { ...options, credentials: "include" });
+      if (res.status === 401) {
+        showLogin("Your session expired. Sign in again.");
+        throw new Error("Authentication required");
+      }
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      return res;
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = document.getElementById("loginButton");
+      const error = document.getElementById("loginError");
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        const res = await fetch(`${API_BASE}/api/login`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.getElementById("loginUsername").value,
+            password: document.getElementById("loginPassword").value
+          })
+        });
+        if (!res.ok) {
+          error.textContent = res.status === 401
+            ? "Incorrect username or password."
+            : res.status === 503
+              ? "Dashboard login is not configured on the server."
+              : "Sign in failed. Please try again.";
+          return;
+        }
+        document.getElementById("loginPassword").value = "";
+        showDashboard();
+      } catch (e) {
+        error.textContent = "Cannot connect to the dashboard service.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    async function logout() {
+      let message = "";
+      try {
+        const res = await fetch(`${API_BASE}/api/logout`, {
+          method: "POST",
+          credentials: "include"
+        });
+        if (!res.ok) message = "Could not confirm sign out with the server.";
+      } catch (e) {
+        message = "Cannot reach the server to confirm sign out.";
+      }
+      showLogin(message);
+    }
+
+    async function restoreSession() {
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/session`, {
+          credentials: "include"
+        });
+        if (res.ok) showDashboard();
+        else if (res.status !== 401) {
+          document.getElementById("loginError").textContent =
+            "Unable to verify your session with the dashboard service.";
+        }
+      } catch (e) {
+        document.getElementById("loginError").textContent =
+          "Cannot connect to the dashboard service.";
+      }
+    }
 
     function getTodayKey(prefix) {
       return `${prefix}_${new Date().toISOString().slice(0, 10)}`;
@@ -283,7 +402,7 @@
       const hours = document.getElementById("hoursSelect").value;
       document.getElementById("lastUpdated").textContent = "Fetching live data from all NVRs...";
       try {
-        const res = await fetch(`${API_BASE}/api/status?hours=${hours}`);
+        const res = await apiFetch(`${API_BASE}/api/status?hours=${hours}`);
         globalData = await res.json();
 
         flatCameras = [];
@@ -323,6 +442,7 @@
 
         renderDashboard();
       } catch (err) {
+        if (err.message === "Authentication required") return;
         document.getElementById("dashboard").innerHTML =
           "<p style='color:#f87171'>Cannot connect to backend at http://192.168.11.210:8000. Make sure uvicorn is running.</p>";
       }
@@ -665,7 +785,7 @@
       `;
 
       try {
-        const res = await fetch(`${API_BASE}/api/playback/${cam.nvr_index}/${cam.id}?hours=${hours}`);
+        const res = await apiFetch(`${API_BASE}/api/playback/${cam.nvr_index}/${cam.id}?hours=${hours}`);
         const pb = await res.json();
         document.getElementById("gapTimelineBox").innerHTML = `
           <h4 style="margin:0 0 8px 0; color:#cbd5e1;">Surrounding Recorded Segments (Last ${hours}h)</h4>
@@ -729,7 +849,7 @@
       const statusEl = document.getElementById("ptzStatus");
       if (statusEl) statusEl.textContent = "Moving camera...";
       try {
-        const res = await fetch(`${API_BASE}/api/ptz/${nvrIndex}/${chId}?pan=${pan}&tilt=${tilt}&zoom=${zoom}`, { method: "POST" });
+        const res = await apiFetch(`${API_BASE}/api/ptz/${nvrIndex}/${chId}?pan=${pan}&tilt=${tilt}&zoom=${zoom}`, { method: "POST" });
         if (res.ok) {
           if (statusEl) statusEl.textContent = "Moved! Refreshing view...";
           setTimeout(() => { refreshSnapshotImg(nvrIndex, chId); if (statusEl) statusEl.textContent = "Ready"; }, 300);
@@ -746,7 +866,7 @@
       document.getElementById("modalBody").innerHTML = `<p style="color:#94a3b8;">Querying NVR playback timeline...</p>`;
 
       try {
-        const res = await fetch(`${API_BASE}/api/playback/${cam.nvr_index}/${cam.id}?hours=${hours}`);
+        const res = await apiFetch(`${API_BASE}/api/playback/${cam.nvr_index}/${cam.id}?hours=${hours}`);
         const pb = await res.json();
         const isMotion = pb.record_mode === "motion";
 
@@ -837,8 +957,7 @@
       link.click();
     }
 
-    loadData();
-    setInterval(loadData, 60000);
+    restoreSession();
   </script>
 </body>
 </html>
